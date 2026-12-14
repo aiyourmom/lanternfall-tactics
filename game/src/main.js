@@ -29,7 +29,7 @@ const state = {
   active: null, selected: null, hover: null, preview: null,
   phase: 'player', moved: false, abilityArmed: false,
   round: 1, message: '', overlay: null, time: 0, frozen: !!shot,
-  stats: { damage: 0, kills: 0, turns: 0 },
+  stats: { damage: 0, kills: 0, turns: 0, rounds: 0 },
   rng: mulberry32(seed), anim: null, cursor: { x: 2, y: 6 },
 };
 
@@ -43,12 +43,13 @@ function startMap(index, keepStats) {
   ];
   state.round = 1;
   state.overlay = null;
-  if (!keepStats) state.stats = { damage: 0, kills: 0, turns: 0 };
+  if (!keepStats) state.stats = { damage: 0, kills: 0, turns: 0, rounds: 0 };
   beginRound();
   state.message = state.map.name + ' — ' + state.map.objective.toLowerCase();
 }
 
 function beginRound() {
+  state.stats.rounds++;
   for (const u of state.units) u.acted = false;
   state.queue = initiativeOrder(state.units);
   state.turnIdx = 0;
@@ -110,7 +111,7 @@ function checkMapEnd() {
         lines: [
           'The last lantern still burns.',
           heroes + ' wardens standing · ' + state.stats.kills + ' wraiths felled',
-          state.stats.damage + ' damage dealt · ' + state.stats.turns + ' turns taken',
+          state.stats.damage + ' damage dealt · ' + state.stats.rounds + ' rounds fought',
         ],
         hint: 'Press R to play again',
       };
@@ -501,35 +502,80 @@ function place(kind, x, y, hp) {
 function stageShot(name) {
   state.time = 1.25;
   if (name === 'cover') {
-    // Map 1 opening: Fletcher (fastest) active, move + range overlays up.
-    state.message = "Fletcher's turn — blue: move, red: attack range";
-  } else if (name === 'battle') {
-    state.round = 3;
-    place('warden', 3, 3, 26);
-    place('fletcher', 2, 5, 24);
-    place('kindler', 5, 5, 15);
+    // Map 1, round 2, mid-fight: the Hulk just slammed the Warden (-7
+    // still in the air), Kindler's Ignite mark is on it, and Fletcher
+    // (fastest, first in the queue) has a Piercing Shot previewed for
+    // exactly lethal 14. Move + range overlays, turn order, objective
+    // and damage preview all read in one frame.
+    state.round = 2;
+    const warden = place('warden', 3, 2, 27);
+    const fletcher = place('fletcher', 3, 4, 24);
+    place('kindler', 5, 3, 15);
     place('mender', 6, 4, 21);
-    const ash = place('ashling', 3, 2, 6);
-    place('ashling', 6, 2, 13);
-    place('ashling', 7, 3, 9);
+    place('ashling', 1, 2, 13);
+    place('ashling', 7, 2, 9);
     place('spitter', 4, 0, 12);
-    place('hulk', 5, 2, 21);
-    ash.marked = true;
+    place('ashling', 7, 3, 13);
+    const hulk = place('hulk', 4, 2, 14);
+    hulk.marked = true;
+    warden.flashT = 0.22;
+    warden.squashT = 0.4;
     state.queue = initiativeOrder(state.units);
-    state.active = state.units.find((u) => u.kind === 'warden');
-    state.selected = state.active;
+    state.active = fletcher;
+    state.selected = hulk;
     state.phase = 'player';
     state.moved = false;
+    state.abilityArmed = true;
+    state.hover = { x: 4, y: 2 };
+    state.preview = previewAttack(state.map, state.units, fletcher, hulk,
+      { piercing: true });
     const c = tileCenter(3, 2);
-    burst(c.px, c.py, 30, PAL.wraith, 1.3);
-    burst(c.px, c.py, 16, PAL.gold, 1);
-    floatText(c.px, c.py - 30, '-9', '#ffffff', 36);
-    floatText(c.px + 40, c.py - 58, 'IGNITE +4', PAL.gold, 24);
-    state.message = "Warden's turn — the ignited Ashling is in sword range";
+    burst(c.px, c.py, 26, PAL.gold, 1.2);
+    burst(c.px, c.py, 14, PAL.wraith, 1);
+    floatText(c.px, c.py - 34, '-7', '#ffffff', 42);
+    tickJuice(0.15);
+    state.message = "Fletcher's turn — piercing shot on the ignited Hulk ends it";
+  } else if (name === 'battle') {
+    // Map 2, Ember Causeway: the river splits the board, Warden holds
+    // the shrine step (high ground +2) over an ignited Ashling, and an
+    // Ashling claw (-5) just landed on him. Preview reads 16 KILL.
+    startMap(1, true);
+    state.round = 3;
+    const warden = place('warden', 3, 3, 24);
+    place('fletcher', 1, 3, 19);
+    place('kindler', 5, 4, 20);
+    place('mender', 6, 3, 16);
+    const ash = place('ashling', 2, 3, 6);
+    place('ashling', 7, 1, 13);
+    place('spitter', 2, 0, 12);
+    place('spitter', 6, 0, 7);
+    place('ashling', 4, 2, 8);
+    place('hulk', 3, 5, 18);
+    ash.marked = true;
+    warden.flashT = 0.22;
+    warden.squashT = 0.4;
+    for (const u of state.units) {
+      if (u.spd > warden.spd || (u.spd === warden.spd && u.id < warden.id)) {
+        u.acted = true;
+      }
+    }
+    state.queue = initiativeOrder(state.units);
+    state.active = warden;
+    state.selected = ash;
+    state.phase = 'player';
+    state.moved = false;
+    state.hover = { x: 2, y: 3 };
+    state.preview = previewAttack(state.map, state.units, warden, ash, {});
+    const c = tileCenter(3, 3);
+    burst(c.px, c.py, 24, PAL.gold, 1.15);
+    burst(c.px, c.py, 12, PAL.wraith, 1);
+    floatText(c.px, c.py - 34, '-5', '#ffffff', 40);
+    tickJuice(0.15);
+    state.message = "Warden's turn — shrine high ground + ignite: 16 damage";
   } else if (name === 'late') {
     startMap(2, true);
     state.round = 6;
-    state.stats = { damage: 118, kills: 14, turns: 41 };
+    state.stats = { damage: 164, kills: 14, turns: 108, rounds: 13 };
     place('warden', 3, 4, 15);
     place('fletcher', 2, 5, 10);
     place('kindler', 4, 5, 20);
@@ -550,7 +596,7 @@ function stageShot(name) {
   } else if (name === 'win') {
     startMap(2, true);
     state.round = 7;
-    state.stats = { damage: 146, kills: 17, turns: 48 };
+    state.stats = { damage: 218, kills: 17, turns: 132, rounds: 16 };
     place('warden', 3, 3, 19);
     place('fletcher', 2, 4, 13);
     place('kindler', 5, 4, 20);

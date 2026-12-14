@@ -40,7 +40,7 @@ export function drawTurnOrder(ctx, state) {
   text(ctx, 'ORDER', 12, 104, FONT.label, PAL.muted);
   const queue = state.queue;
   const gap = 6, x0 = 84, y = 60;
-  const chipW = Math.min(86, Math.floor((956 - x0) / Math.max(1, queue.length)) - gap);
+  const chipW = Math.floor((956 - x0) / Math.max(1, queue.length)) - gap;
   queue.forEach((u, i) => {
     const x = x0 + i * (chipW + gap);
     if (x + chipW > 956) return;
@@ -53,14 +53,24 @@ export function drawTurnOrder(ctx, state) {
     ctx.strokeStyle = isActive ? PAL.goldLit : PAL.panelEdge;
     ctx.lineWidth = isActive ? 4 : 2;
     ctx.stroke();
-    drawUnitShape(ctx, u.kind, x + 24, y + 26, 0.62, false);
-    text(ctx, u.name.slice(0, 8), x + 42, y + 22, '700 14px system-ui, sans-serif', PAL.paper);
-    // HP bar inside the chip.
+    // Full name on its own line, shrunk only if the chip is narrow:
+    // a truncated name (Fletche, Warder) reads as a bug at thumbnail size.
+    let namePx = 14;
+    ctx.font = '700 ' + namePx + 'px system-ui, sans-serif';
+    while (ctx.measureText(u.name).width > chipW - 8 && namePx > 10) {
+      namePx -= 1;
+      ctx.font = '700 ' + namePx + 'px system-ui, sans-serif';
+    }
+    text(ctx, u.name, x + chipW / 2, y + 19,
+      '700 ' + namePx + 'px system-ui, sans-serif', PAL.paper, 'center');
+    drawUnitShape(ctx, u.kind, x + 15, y + 35, 0.45, false);
+    // HP bar + number under the name.
     ctx.fillStyle = PAL.hpTrack;
-    ctx.fillRect(x + 44, y + 28, 36, 8);
+    ctx.fillRect(x + 28, y + 28, chipW - 52, 8);
     ctx.fillStyle = u.side === 'player' ? PAL.hpGood : PAL.hpBad;
-    ctx.fillRect(x + 44, y + 28, 36 * Math.max(0, u.hp / u.maxHp), 8);
-    text(ctx, u.hp + '', x + 62, y + 45, '800 13px system-ui, sans-serif', '#fff', 'center');
+    ctx.fillRect(x + 28, y + 28, (chipW - 52) * Math.max(0, u.hp / u.maxHp), 8);
+    text(ctx, u.hp + '', x + chipW - 4, y + 42,
+      '800 13px system-ui, sans-serif', '#fff', 'right');
     if (isActive) {
       ctx.fillStyle = PAL.goldLit;
       ctx.beginPath();
@@ -81,7 +91,14 @@ export function drawLeftPanel(ctx, state) {
   const cls = CLASSES[u.kind];
   text(ctx, u.side === 'player' ? 'WARDEN' : 'ASH WRAITH', 20, 148, FONT.small,
     u.side === 'player' ? PAL.teal : PAL.wraithLit);
-  text(ctx, u.name, 20, 180, FONT.big, PAL.paper);
+  let namePx = 28;
+  ctx.font = '800 ' + namePx + 'px system-ui, sans-serif';
+  while (ctx.measureText(u.name).width > 152 && namePx > 18) {
+    namePx -= 2;
+    ctx.font = '800 ' + namePx + 'px system-ui, sans-serif';
+  }
+  text(ctx, u.name, 20, 180,
+    '800 ' + namePx + 'px system-ui, sans-serif', PAL.paper);
   drawUnitShape(ctx, u.kind, 52, 228, 1.05, false);
   text(ctx, 'HP ' + u.hp + '/' + u.maxHp, 92, 216, FONT.label, PAL.paper);
   ctx.fillStyle = PAL.hpTrack;
@@ -104,7 +121,7 @@ export function drawLeftPanel(ctx, state) {
     text(ctx, 'DMG ' + p.dmg + (p.kills ? '  KILL!' : ''), 24, 492, FONT.big,
       p.kills ? PAL.goldLit : PAL.paper);
     text(ctx, 'HIT ' + p.hitChance + '%', 24, 520, FONT.label, PAL.wraithLit);
-    wrapText(ctx, p.lines.slice(1).join(', ') || 'clean shot', 24, 544, 144, 17,
+    wrapText(ctx, p.lines.slice(1).join(', ') || 'clean shot', 24, 540, 144, 15,
       FONT.tiny, PAL.muted);
   }
 }
